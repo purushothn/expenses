@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trades P/L">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#eef0f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10131b" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Trades P/L</title>
+<style>
+/* Layout idea: one phone-width column. Month net P/L on top, entry form, then the day-by-day trade log. */
+:root{
+  --bg:#eef0f5;
+  --surface:#ffffff;
+  --ink:#151a26;
+  --muted:#5c6477;
+  --line:#d6dae4;
+  --accent:#2f4fb3;
+  --accent-ink:#ffffff;
+  --gain:#137a3e;
+  --gain-soft:#d6efe0;
+  --loss:#c0362c;
+  --loss-soft:#f8dcd9;
+  --display:"Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10131b;--surface:#191d28;--ink:#e9ecf3;--muted:#98a0b3;--line:#2b3140;
+    --accent:#8ea6ff;--accent-ink:#0d1430;
+    --gain:#5fd18f;--gain-soft:#173426;--loss:#ff8a80;--loss-soft:#3d1f1d;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10131b;--surface:#191d28;--ink:#e9ecf3;--muted:#98a0b3;--line:#2b3140;
+  --accent:#8ea6ff;--accent-ink:#0d1430;
+  --gain:#5fd18f;--gain-soft:#173426;--loss:#ff8a80;--loss-soft:#3d1f1d;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+.app{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:16px;
+  padding:calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:700;font-size:22px;margin:0}
+h2{font-family:var(--display);font-weight:600;font-size:17px;margin:0}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status[data-state="ok"] .dot{background:var(--gain)}
+.status[data-state="warn"] .dot{background:var(--loss)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+
+.monthnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.iconbtn{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+.netlabel{font-size:13px;color:var(--muted);margin-top:12px}
+.net{font-family:var(--display);font-weight:700;font-size:42px;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;margin:2px 0 4px;overflow-wrap:anywhere}
+.pos{color:var(--gain)} .neg{color:var(--loss)}
+.sub{color:var(--muted);font-size:14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.stat span{display:block;font-size:12px;color:var(--muted)}
+.stat b{font-family:var(--mono);font-weight:500;font-variant-numeric:tabular-nums;font-size:15px;overflow-wrap:anywhere}
+
+.year{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.year-head{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px}
+.year-head b{font-family:var(--mono);font-weight:500;font-variant-numeric:tabular-nums}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.bar{background:none;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:11px;font-family:var(--body)}
+.bar .track{width:100%;height:72px;display:flex;flex-direction:column}
+.bar .up,.bar .down{flex:1;display:flex}
+.bar .up{align-items:flex-end;border-bottom:1px solid var(--line)}
+.bar .down{align-items:flex-start}
+.bar .fill{width:100%;border-radius:3px}
+.bar .up .fill{background:var(--gain);opacity:.45;border-radius:3px 3px 0 0}
+.bar .down .fill{background:var(--loss);opacity:.45;border-radius:0 0 3px 3px}
+.bar[aria-current="true"]{color:var(--ink);font-weight:600}
+.bar[aria-current="true"] .fill{opacity:1}
+
+form{display:flex;flex-direction:column;gap:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:340px){.row{grid-template-columns:1fr}}
+label,.fieldset-label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
+input[type=text],input[type=date]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-width:0;min-height:46px;-webkit-appearance:none;appearance:none}
+#symbol{text-transform:uppercase}
+#amount{font-family:var(--mono);font-variant-numeric:tabular-nums}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight:500}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{flex-direction:row;justify-content:center;align-items:center;min-height:44px;color:var(--ink);font-size:15px;cursor:pointer;margin:0}
+.seg label + input + label,.seg input + label + input + label{border-left:1px solid var(--line)}
+.seg input:checked + label{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg.pl input#rProfit:checked + label{background:var(--gain);color:#fff}
+.seg.pl input#rLoss:checked + label{background:var(--loss);color:#fff}
+.seg input:focus-visible + label{outline:2px solid var(--accent);outline-offset:-2px}
+.btn{font:inherit;font-weight:600;font-size:16px;min-height:48px;border-radius:10px;border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer;padding:0 16px}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);font-weight:500;font-size:15px;min-height:44px}
+.msg{font-size:14px;color:var(--loss);margin:0}
+.msg:empty,.note:empty{display:none}
+.note{font-size:14px;color:var(--muted);margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.log{display:flex;flex-direction:column;gap:10px}
+.log-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.day-head{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line);font-weight:500}
+.day-head span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.item{display:flex;align-items:center;gap:8px;padding:10px 8px 10px 14px}
+.item + .item{border-top:1px solid var(--line)}
+.sym{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.pill{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.grow{flex:1}
+.amt{font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+.del{font:inherit;font-size:13px;min-width:44px;min-height:40px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 8px}
+.del[data-armed="true"]{background:var(--loss);color:#fff;font-weight:600}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px 16px;color:var(--muted);text-align:center;font-size:15px}
+.tools{display:flex;flex-direction:column;gap:10px}
+@media (prefers-reduced-motion:no-preference){.fill{transition:height .25s ease}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Trades P/L</h1>
+    <div class="status" id="status" data-state="idle" role="status"><span class="dot"></span><span id="statusText">Loading</span></div>
+  </header>
+
+  <section class="card" aria-label="Month summary">
+    <div class="monthnav">
+      <button class="iconbtn" id="prev" type="button" aria-label="Previous month">&#8249;</button>
+      <h2 id="monthLabel"></h2>
+      <button class="iconbtn" id="next" type="button" aria-label="Next month">&#8250;</button>
+    </div>
+    <div class="netlabel">Net profit/loss</div>
+    <div class="net" id="monthNet">$0.00</div>
+    <div class="sub" id="monthSub"></div>
+    <div class="stats">
+      <div class="stat"><span>Total profit</span><b class="pos" id="sProfit">$0.00</b></div>
+      <div class="stat"><span>Total loss</span><b class="neg" id="sLoss">$0.00</b></div>
+      <div class="stat"><span>Stocks net</span><b id="sStock">$0.00</b></div>
+      <div class="stat"><span>Options net</span><b id="sOption">$0.00</b></div>
+    </div>
+    <div class="year">
+      <div class="year-head"><span id="yearLabel"></span><b id="yearNet"></b></div>
+      <div class="bars" id="bars"></div>
+    </div>
+  </section>
+
+  <form class="card" id="addForm" novalidate>
+    <h2>Add a trade result</h2>
+    <div class="row">
+      <label for="date">Date
+        <input id="date" type="date" required>
+      </label>
+      <label for="symbol">Stock
+        <input id="symbol" type="text" list="symbols" placeholder="AAPL" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </label>
+    </div>
+    <datalist id="symbols"></datalist>
+    <fieldset>
+      <legend>Type</legend>
+      <div class="seg">
+        <input type="radio" name="kind" id="kStock" value="Stock" checked><label for="kStock">Stock</label>
+        <input type="radio" name="kind" id="kOption" value="Option"><label for="kOption">Option</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Result</legend>
+      <div class="seg pl">
+        <input type="radio" name="result" id="rProfit" value="Profit" checked><label for="rProfit">Profit</label>
+        <input type="radio" name="result" id="rLoss" value="Loss"><label for="rLoss">Loss</label>
+      </div>
+    </fieldset>
+    <label for="amount">Amount ($)
+      <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+    </label>
+    <p class="msg" id="formMsg" role="alert"></p>
+    <button class="btn" id="addBtn" type="submit">Add trade</button>
+  </form>
+
+  <section class="log" aria-label="Trades this month">
+    <div class="log-head">
+      <h2 id="logTitle"></h2>
+      <button class="btn ghost" id="exportBtn" type="button">Export month</button>
+    </div>
+    <p class="msg" id="listMsg" role="alert"></p>
+    <div id="list" class="log"></div>
+  </section>
+
+  <section class="card tools" aria-label="Backup">
+    <h2>Backup</h2>
+    <p class="note">Your trades are stored only on this phone. Export all months now and then, and keep the file somewhere safe.</p>
+    <button class="btn ghost" id="exportAllBtn" type="button">Export all months to Excel</button>
+    <button class="btn ghost" id="restoreBtn" type="button">Restore from an exported file</button>
+    <input id="restoreFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <p class="note" id="restoreMsg" role="status"></p>
+  </section>
+</div>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  var KEY="trades-pl-v1";
+  var money=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
+  var $=function(id){return document.getElementById(id)};
+  function pad(n){return n<10?"0"+n:""+n}
+  function todayStr(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function setStatus(s,t){$("status").dataset.state=s;$("statusText").textContent=t}
+  function signed(x){return x.result==="Loss"?-x.amount:x.amount}
+  function cents(list,fn){var c=0;list.forEach(function(x){c+=Math.round(fn(x)*100)});return c/100}
+  function net(list){return cents(list,signed)}
+  function fmtSigned(v){return (v>0?"+":v<0?"−":"")+money.format(Math.abs(v))}
+  function tone(e,v){e.classList.remove("pos","neg");if(v>0)e.classList.add("pos");else if(v<0)e.classList.add("neg")}
+  function valid(x){return x&&typeof x.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof x.amount==="number"&&isFinite(x.amount)&&(x.result==="Profit"||x.result==="Loss")&&(x.kind==="Stock"||x.kind==="Option")}
+  function radio(name){var r=document.querySelector('input[name="'+name+'"]:checked');return r?r.value:null}
+
+  var items=[], view=todayStr().slice(0,7), armedId=null, armTimer=null;
+
+  function save(){
+    try{localStorage.setItem(KEY,JSON.stringify(items));setStatus("ok","Saved on this phone")}
+    catch(e){setStatus("warn","Could not save. Phone storage may be full.")}
+  }
+  function load(){
+    try{var a=JSON.parse(localStorage.getItem(KEY)||"[]");items=Array.isArray(a)?a.filter(valid):[];setStatus("ok","Saved on this phone")}
+    catch(e){items=[];setStatus("warn","Could not read saved trades")}
+  }
+
+  function render(){
+    var y=+view.slice(0,4), m=+view.slice(5,7);
+    $("monthLabel").textContent=MONTHS[m-1]+" "+y;
+    $("logTitle").textContent=MONTHS[m-1]+" trades";
+    var mi=items.filter(function(x){return x.date.slice(0,7)===view});
+    var n=net(mi), wins=mi.filter(function(x){return x.result==="Profit"}).length;
+    var ne=$("monthNet");ne.textContent=fmtSigned(n);tone(ne,n);
+    $("monthSub").textContent=mi.length===0?"No trades recorded":
+      mi.length+(mi.length===1?" trade":" trades")+" · "+wins+" profitable ("+Math.round(wins/mi.length*100)+"%)";
+    $("sProfit").textContent=money.format(cents(mi.filter(function(x){return x.result==="Profit"}),function(x){return x.amount}));
+    $("sLoss").textContent=money.format(cents(mi.filter(function(x){return x.result==="Loss"}),function(x){return x.amount}));
+    var st=net(mi.filter(function(x){return x.kind==="Stock"})), op=net(mi.filter(function(x){return x.kind==="Option"}));
+    $("sStock").textContent=fmtSigned(st);tone($("sStock"),st);
+    $("sOption").textContent=fmtSigned(op);tone($("sOption"),op);
+
+    var yi=items.filter(function(x){return x.date.slice(0,4)===String(y)}), per=[], max=0;
+    for(var i=1;i<=12;i++){var k=y+"-"+pad(i);var t=net(yi.filter(function(x){return x.date.slice(0,7)===k}));per.push(t);if(Math.abs(t)>max)max=Math.abs(t)}
+    var yn=net(yi);$("yearLabel").textContent=y+" net by month";$("yearNet").textContent=fmtSigned(yn);tone($("yearNet"),yn);
+    var bars=$("bars");bars.textContent="";
+    per.forEach(function(t,idx){
+      var key=y+"-"+pad(idx+1), b=el("button","bar");b.type="button";
+      b.setAttribute("aria-label",MONTHS[idx]+" "+y+": "+fmtSigned(t));
+      if(key===view)b.setAttribute("aria-current","true");
+      var track=el("span","track"),up=el("span","up"),down=el("span","down"),f=el("span","fill");
+      var h=max>0&&t!==0?Math.max(6,Math.round(Math.abs(t)/max*100)):0;f.style.height=h+"%";
+      (t>=0?up:down).appendChild(f);track.appendChild(up);track.appendChild(down);b.appendChild(track);
+      b.appendChild(el("span",null,MONTHS[idx].charAt(0)));
+      b.addEventListener("click",function(){view=key;disarm();render()});
+      bars.appendChild(b);
+    });
+
+    var syms={};items.forEach(function(x){syms[x.symbol]=1});
+    var dl=$("symbols");dl.textContent="";Object.keys(syms).sort().forEach(function(s){var o=document.createElement("option");o.value=s;dl.appendChild(o)});
+
+    var list=$("list");list.textContent="";
+    if(mi.length===0){list.appendChild(el("div","empty","Nothing recorded for "+MONTHS[m-1]+" "+y+". Add a trade above and it will appear here."));return}
+    mi.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(b.created||0)-(a.created||0)});
+    var groups={},order=[];
+    mi.forEach(function(x){if(!groups[x.date]){groups[x.date]=[];order.push(x.date)}groups[x.date].push(x)});
+    order.forEach(function(d){
+      var g=groups[d], dt=new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10));
+      var box=el("div","day"),head=el("div","day-head"),dn=net(g);
+      head.appendChild(el("span",null,dt.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})));
+      var hs=el("span",null,fmtSigned(dn));tone(hs,dn);head.appendChild(hs);box.appendChild(head);
+      g.forEach(function(x){
+        var row=el("div","item");
+        row.appendChild(el("span","sym",x.symbol||"(no name)"));
+        row.appendChild(el("span","pill",x.kind));
+        row.appendChild(el("span","grow"));
+        var a=el("span","amt",fmtSigned(signed(x)));tone(a,signed(x));row.appendChild(a);
+        var armed=armedId===x.id, del=el("button","del",armed?"Confirm":"Delete");del.type="button";
+        del.dataset.armed=armed?"true":"false";
+        del.setAttribute("aria-label",(armed?"Confirm delete ":"Delete ")+x.symbol+" "+fmtSigned(signed(x)));
+        del.addEventListener("click",function(){onDelete(x.id)});
+        row.appendChild(del);box.appendChild(row);
+      });
+      list.appendChild(box);
+    });
+  }
+
+  function disarm(){armedId=null;if(armTimer){clearTimeout(armTimer);armTimer=null}}
+  function onDelete(id){
+    if(armedId!==id){disarm();armedId=id;armTimer=setTimeout(function(){disarm();render()},4000);render();return}
+    disarm();items=items.filter(function(x){return x.id!==id});save();render();
+  }
+  function shift(d){var y=+view.slice(0,4),m=+view.slice(5,7)+d;if(m<1){m=12;y--}else if(m>12){m=1;y++}view=y+"-"+pad(m);disarm();render()}
+
+  function onSubmit(ev){
+    ev.preventDefault();
+    var msg=$("formMsg");msg.textContent="";
+    var date=$("date").value, sym=$("symbol").value.trim().toUpperCase();
+    var raw=$("amount").value.replace(/[$,\s]/g,""), amount=Math.round(parseFloat(raw)*100)/100;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){msg.textContent="Pick a date for this trade.";$("date").focus();return}
+    if(!sym){msg.textContent="Enter the stock name or ticker.";$("symbol").focus();return}
+    if(!/^\d*\.?\d+$|^\d+\.$/.test(raw)||!isFinite(amount)||amount<=0){msg.textContent="Enter an amount greater than zero, such as 125.50. Choose Profit or Loss above for the sign.";$("amount").focus();return}
+    var now=Date.now();
+    items.push({id:"t"+now+Math.random().toString(36).slice(2,7),date:date,symbol:sym,kind:radio("kind"),result:radio("result"),amount:amount,created:now});
+    save();
+    $("symbol").value="";$("amount").value="";
+    view=date.slice(0,7);render();$("symbol").focus();
+  }
+
+  // Excel
+  function byDate(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.created||0)-(b.created||0)}
+  function serial(d){return Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/86400000+25569}
+  var NUM="#,##0.00;[Red]-#,##0.00";
+  function monthSheet(rows){
+    var X=window.XLSX, ws={}, r=0;
+    var put=function(c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell};
+    ["Date","Stock","Type","Result","Amount","Net"].forEach(function(h,i){put(i,{t:"s",v:h})});r++;
+    rows.forEach(function(x){
+      var row=r+1;
+      put(0,{t:"n",v:serial(x.date),z:"yyyy-mm-dd"});put(1,{t:"s",v:x.symbol});put(2,{t:"s",v:x.kind});put(3,{t:"s",v:x.result});
+      put(4,{t:"n",v:x.amount,z:"#,##0.00"});
+      put(5,{t:"n",v:signed(x),f:'IF(D'+row+'="Loss",-E'+row+',E'+row+')',z:NUM});r++;
+    });
+    var last=r;r++;
+    var tp=cents(rows.filter(function(x){return x.result==="Profit"}),function(x){return x.amount});
+    var tl=cents(rows.filter(function(x){return x.result==="Loss"}),function(x){return x.amount});
+    put(3,{t:"s",v:"Total profit"});put(5,{t:"n",v:tp,f:'SUMIF(D2:D'+last+',"Profit",E2:E'+last+')',z:"#,##0.00"});r++;
+    put(3,{t:"s",v:"Total loss"});put(5,{t:"n",v:tl,f:'SUMIF(D2:D'+last+',"Loss",E2:E'+last+')',z:"#,##0.00"});r++;
+    put(3,{t:"s",v:"Net"});put(5,{t:"n",v:net(rows),f:"SUM(F2:F"+last+")",z:NUM});
+    ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:r,c:5}});
+    ws["!cols"]=[{wch:12},{wch:14},{wch:9},{wch:12},{wch:13},{wch:13}];
+    return ws;
+  }
+  function saveWorkbook(wb,filename){
+    var lm=$("listMsg");
+    var buf=window.XLSX.write(wb,{bookType:"xlsx",type:"array"});
+    var type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    var fallback=function(){
+      var url=URL.createObjectURL(new Blob([buf],{type:type})),a=document.createElement("a");
+      a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(function(){URL.revokeObjectURL(url)},60000);
+    };
+    try{
+      var file=new File([buf],filename,{type:type});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        navigator.share({files:[file]}).catch(function(e){if(e&&e.name==="AbortError")return;try{fallback()}catch(e2){lm.textContent="Could not export the file. Try again in a moment."}});
+        return;
+      }
+    }catch(e){}
+    try{fallback()}catch(e){lm.textContent="Could not export the file. Try again in a moment."}
+  }
+  function ready(){$("listMsg").textContent="";if(!window.XLSX){$("listMsg").textContent="The Excel export did not load. Close and reopen the app, then try again.";return false}return true}
+  function onExport(){
+    if(!ready())return;
+    var y=+view.slice(0,4),m=+view.slice(5,7);
+    var rows=items.filter(function(x){return x.date.slice(0,7)===view}).sort(byDate);
+    if(!rows.length){$("listMsg").textContent="There are no trades in "+MONTHS[m-1]+" "+y+" to export.";return}
+    try{var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,monthSheet(rows),MONTHS[m-1].slice(0,3)+" "+y);saveWorkbook(wb,"trades-"+view+".xlsx")}
+    catch(e){$("listMsg").textContent="Could not build the Excel file. Try again in a moment."}
+  }
+  function onExportAll(){
+    if(!ready())return;
+    if(!items.length){$("listMsg").textContent="There are no trades to export yet.";return}
+    try{
+      var X=XLSX, wb=X.utils.book_new(), groups={};
+      items.forEach(function(x){var k=x.date.slice(0,7);(groups[k]=groups[k]||[]).push(x)});
+      var keys=Object.keys(groups).sort();
+      var aoa=[["Month","Trades","Profitable","Total profit","Total loss","Net","Stocks net","Options net"]];
+      var line=function(label,g){return [label,g.length,g.filter(function(x){return x.result==="Profit"}).length,
+        cents(g.filter(function(x){return x.result==="Profit"}),function(x){return x.amount}),
+        cents(g.filter(function(x){return x.result==="Loss"}),function(x){return x.amount}),
+        net(g),net(g.filter(function(x){return x.kind==="Stock"})),net(g.filter(function(x){return x.kind==="Option"}))]};
+      keys.forEach(function(k){aoa.push(line(MONTHS[+k.slice(5,7)-1]+" "+k.slice(0,4),groups[k]))});
+      aoa.push(line("All months",items));
+      var ss=X.utils.aoa_to_sheet(aoa);
+      for(var r=1;r<aoa.length;r++)for(var c=3;c<=7;c++){var cell=ss[X.utils.encode_cell({r:r,c:c})];if(cell)cell.z=c>=5?NUM:"#,##0.00"}
+      ss["!cols"]=[{wch:16},{wch:8},{wch:11},{wch:13},{wch:13},{wch:13},{wch:13},{wch:13}];
+      X.utils.book_append_sheet(wb,ss,"Summary");
+      keys.forEach(function(k){X.utils.book_append_sheet(wb,monthSheet(groups[k].sort(byDate)),k)});
+      saveWorkbook(wb,"trades-all-"+todayStr()+".xlsx");
+    }catch(e){$("listMsg").textContent="Could not build the Excel file. Try again in a moment."}
+  }
+
+  // Restore
+  function rowKey(x){return [x.date,x.symbol,x.kind,x.result,x.amount.toFixed(2)].join("|")}
+  function parseWorkbook(buf){
+    var X=XLSX, wb=X.read(buf,{type:"array"}), found=[];
+    wb.SheetNames.forEach(function(name){
+      var rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true});
+      if(!rows.length||rows[0][0]!=="Date"||rows[0][1]!=="Stock"||rows[0][4]!=="Amount")return;
+      for(var i=1;i<rows.length;i++){
+        var d=rows[i][0],sym=rows[i][1],kind=rows[i][2],res=rows[i][3],amt=rows[i][4],date=null;
+        if(typeof d==="number"){var t=new Date(Math.round((d-25569)*86400000));date=t.getUTCFullYear()+"-"+pad(t.getUTCMonth()+1)+"-"+pad(t.getUTCDate())}
+        else if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.trim()))date=d.trim();
+        if(typeof amt==="string")amt=parseFloat(amt.replace(/[$,\s]/g,""));
+        if(!date||typeof amt!=="number"||!isFinite(amt)||(res!=="Profit"&&res!=="Loss")||(kind!=="Stock"&&kind!=="Option"))continue;
+        found.push({date:date,symbol:String(sym==null?"":sym).trim().toUpperCase().slice(0,40),kind:kind,result:res,amount:Math.round(Math.abs(amt)*100)/100});
+      }
+    });
+    return found;
+  }
+  function onRestoreFile(ev){
+    var f=ev.target.files&&ev.target.files[0],rm=$("restoreMsg");ev.target.value="";
+    if(!f)return;
+    if(!window.XLSX){rm.textContent="The Excel reader did not load. Close and reopen the app, then try again.";return}
+    var reader=new FileReader();
+    reader.onerror=function(){rm.textContent="Could not read that file."};
+    reader.onload=function(){
+      try{
+        var found=parseWorkbook(reader.result);
+        if(!found.length){rm.textContent="No trades found in that file. Choose a file exported from this app.";return}
+        var have={},added=0;
+        items.forEach(function(x){var k=rowKey(x);have[k]=(have[k]||0)+1});
+        found.forEach(function(x,i){var k=rowKey(x);if(have[k]>0){have[k]--;return}x.created=Date.now()+i;x.id="r"+x.created+Math.random().toString(36).slice(2,7);items.push(x);added++});
+        save();render();
+        rm.textContent=added===0?"Everything in that file is already here.":"Added "+added+(added===1?" trade":" trades")+" from the file.";
+      }catch(e){rm.textContent="Could not read that file. Choose an Excel file exported from this app."}
+    };
+    reader.readAsArrayBuffer(f);
+  }
+
+  $("date").value=todayStr();
+  $("addForm").addEventListener("submit",onSubmit);
+  $("prev").addEventListener("click",function(){shift(-1)});
+  $("next").addEventListener("click",function(){shift(1)});
+  $("exportBtn").addEventListener("click",onExport);
+  $("exportAllBtn").addEventListener("click",onExportAll);
+  $("restoreBtn").addEventListener("click",function(){$("restoreMsg").textContent="";$("restoreFile").click()});
+  $("restoreFile").addEventListener("change",onRestoreFile);
+  load();render();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){})}catch(e){}
+  if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
+})();
+</script>
+</body>
+</html>
