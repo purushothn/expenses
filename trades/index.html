@@ -91,7 +91,17 @@ form{display:flex;flex-direction:column;gap:12px}
 label,.fieldset-label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:500;min-width:0}
 input[type=text],input[type=date]{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-width:0;min-height:46px;-webkit-appearance:none;appearance:none}
 #symbol{text-transform:uppercase}
-#amount{font-family:var(--mono);font-variant-numeric:tabular-nums}
+#amount,#buy,#qty,#sell{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stack{display:flex;flex-direction:column;gap:12px}
+.stack[hidden]{display:none}
+.row3{display:grid;grid-template-columns:1fr 0.8fr 1fr;gap:8px}
+@media (max-width:340px){.row3{grid-template-columns:1fr}}
+.calc{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.calc span{font-size:13px;color:var(--muted);font-weight:500}
+.calc b{font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.calc b.idle{font-family:var(--body);font-weight:400;font-size:14px;color:var(--muted)}
+.detail{display:block;font-size:12px;color:var(--muted);font-family:var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.symcol{display:flex;flex-direction:column;min-width:0}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight:500}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
@@ -174,15 +184,39 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
       </div>
     </fieldset>
     <fieldset>
-      <legend>Result</legend>
-      <div class="seg pl">
-        <input type="radio" name="result" id="rProfit" value="Profit" checked><label for="rProfit">Profit</label>
-        <input type="radio" name="result" id="rLoss" value="Loss"><label for="rLoss">Loss</label>
+      <legend>Entry</legend>
+      <div class="seg">
+        <input type="radio" name="mode" id="mPrices" value="prices" checked><label for="mPrices">Prices</label>
+        <input type="radio" name="mode" id="mAmount" value="amount"><label for="mAmount">P/L amount</label>
       </div>
     </fieldset>
-    <label for="amount">Amount ($)
-      <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
-    </label>
+    <div id="pricesBox" class="stack">
+      <div class="row3">
+        <label for="buy">Buy price
+          <input id="buy" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </label>
+        <label for="qty"><span id="qtyLabel">Shares</span>
+          <input id="qty" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
+        </label>
+        <label for="sell">Sell price
+          <input id="sell" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        </label>
+      </div>
+      <p class="note" id="optNote" hidden>Option prices are per share. Each contract covers 100 shares, so the result is multiplied by 100.</p>
+      <div class="calc" id="calc" aria-live="polite"><span>Profit/loss</span><b id="calcVal">Enter prices and quantity</b></div>
+    </div>
+    <div id="amountBox" class="stack" hidden>
+      <fieldset>
+        <legend>Result</legend>
+        <div class="seg pl">
+          <input type="radio" name="result" id="rProfit" value="Profit" checked><label for="rProfit">Profit</label>
+          <input type="radio" name="result" id="rLoss" value="Loss"><label for="rLoss">Loss</label>
+        </div>
+      </fieldset>
+      <label for="amount">Amount ($)
+        <input id="amount" type="text" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      </label>
+    </div>
     <p class="msg" id="formMsg" role="alert"></p>
     <button class="btn" id="addBtn" type="submit">Add trade</button>
   </form>
@@ -225,6 +259,16 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
   function tone(e,v){e.classList.remove("pos","neg");if(v>0)e.classList.add("pos");else if(v<0)e.classList.add("neg")}
   function valid(x){return x&&typeof x.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&typeof x.amount==="number"&&isFinite(x.amount)&&(x.result==="Profit"||x.result==="Loss")&&(x.kind==="Stock"||x.kind==="Option")}
   function radio(name){var r=document.querySelector('input[name="'+name+'"]:checked');return r?r.value:null}
+  function num(raw){raw=String(raw).replace(/[$,\s]/g,"");return /^\d*\.?\d+$|^\d+\.$/.test(raw)?parseFloat(raw):NaN}
+  function mult(kind){return kind==="Option"?100:1}
+  function fromPrices(kind,buy,qty,sell){return Math.round((sell-buy)*qty*mult(kind)*100)/100}
+  var price=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:4});
+  function detail(x){
+    if(typeof x.qty!=="number"||typeof x.buy!=="number"||typeof x.sell!=="number")return "";
+    var q=String(x.qty)+(x.kind==="Option"?(x.qty===1?" contract":" contracts"):(x.qty===1?" share":" shares"));
+    return q+" · "+price.format(x.buy)+" → "+price.format(x.sell);
+  }
+  function isWin(x){return x.result==="Profit"&&x.amount>0}
 
   var items=[], view=todayStr().slice(0,7), armedId=null, armTimer=null;
 
@@ -242,7 +286,7 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
     $("monthLabel").textContent=MONTHS[m-1]+" "+y;
     $("logTitle").textContent=MONTHS[m-1]+" trades";
     var mi=items.filter(function(x){return x.date.slice(0,7)===view});
-    var n=net(mi), wins=mi.filter(function(x){return x.result==="Profit"}).length;
+    var n=net(mi), wins=mi.filter(isWin).length;
     var ne=$("monthNet");ne.textContent=fmtSigned(n);tone(ne,n);
     $("monthSub").textContent=mi.length===0?"No trades recorded":
       mi.length+(mi.length===1?" trade":" trades")+" · "+wins+" profitable ("+Math.round(wins/mi.length*100)+"%)";
@@ -283,9 +327,11 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
       var hs=el("span",null,fmtSigned(dn));tone(hs,dn);head.appendChild(hs);box.appendChild(head);
       g.forEach(function(x){
         var row=el("div","item");
-        row.appendChild(el("span","sym",x.symbol||"(no name)"));
-        row.appendChild(el("span","pill",x.kind));
-        row.appendChild(el("span","grow"));
+        var sc=el("span","symcol grow"),top=el("span");
+        top.appendChild(el("span","sym",x.symbol||"(no name)"));top.appendChild(document.createTextNode(" "));
+        top.appendChild(el("span","pill",x.kind));sc.appendChild(top);
+        var dt2=detail(x);if(dt2)sc.appendChild(el("span","detail",dt2));
+        row.appendChild(sc);
         var a=el("span","amt",fmtSigned(signed(x)));tone(a,signed(x));row.appendChild(a);
         var armed=armedId===x.id, del=el("button","del",armed?"Confirm":"Delete");del.type="button";
         del.dataset.armed=armed?"true":"false";
@@ -304,19 +350,42 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
   }
   function shift(d){var y=+view.slice(0,4),m=+view.slice(5,7)+d;if(m<1){m=12;y--}else if(m>12){m=1;y++}view=y+"-"+pad(m);disarm();render()}
 
+  function readPrices(){
+    return {buy:num($("buy").value),qty:num($("qty").value),sell:num($("sell").value)};
+  }
+  function updateForm(){
+    var kind=radio("kind"), prices=radio("mode")==="prices";
+    $("pricesBox").hidden=!prices;$("amountBox").hidden=prices;
+    $("qtyLabel").textContent=kind==="Option"?"Contracts":"Shares";
+    $("optNote").hidden=kind!=="Option";
+    var p=readPrices(), cv=$("calcVal");cv.classList.remove("pos","neg","idle");
+    if(isFinite(p.buy)&&isFinite(p.qty)&&isFinite(p.sell)&&p.qty>0){
+      var v=fromPrices(kind,p.buy,p.qty,p.sell);
+      cv.textContent=v===0?"Break-even $0.00":fmtSigned(v)+(v>0?" profit":" loss");tone(cv,v);
+    }else{cv.textContent="Enter prices and quantity";cv.classList.add("idle")}
+  }
   function onSubmit(ev){
     ev.preventDefault();
     var msg=$("formMsg");msg.textContent="";
-    var date=$("date").value, sym=$("symbol").value.trim().toUpperCase();
-    var raw=$("amount").value.replace(/[$,\s]/g,""), amount=Math.round(parseFloat(raw)*100)/100;
+    var date=$("date").value, sym=$("symbol").value.trim().toUpperCase(), kind=radio("kind");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){msg.textContent="Pick a date for this trade.";$("date").focus();return}
     if(!sym){msg.textContent="Enter the stock name or ticker.";$("symbol").focus();return}
-    if(!/^\d*\.?\d+$|^\d+\.$/.test(raw)||!isFinite(amount)||amount<=0){msg.textContent="Enter an amount greater than zero, such as 125.50. Choose Profit or Loss above for the sign.";$("amount").focus();return}
-    var now=Date.now();
-    items.push({id:"t"+now+Math.random().toString(36).slice(2,7),date:date,symbol:sym,kind:radio("kind"),result:radio("result"),amount:amount,created:now});
-    save();
-    $("symbol").value="";$("amount").value="";
-    view=date.slice(0,7);render();$("symbol").focus();
+    var now=Date.now(), rec={id:"t"+now+Math.random().toString(36).slice(2,7),date:date,symbol:sym,kind:kind,created:now};
+    if(radio("mode")==="prices"){
+      var p=readPrices();
+      if(!isFinite(p.buy)){msg.textContent="Enter the buy price, such as 152.30.";$("buy").focus();return}
+      if(!isFinite(p.qty)||p.qty<=0){msg.textContent="Enter how many "+(kind==="Option"?"contracts":"shares")+" you traded.";$("qty").focus();return}
+      if(!isFinite(p.sell)){msg.textContent="Enter the sell price, such as 160.75.";$("sell").focus();return}
+      var v=fromPrices(kind,p.buy,p.qty,p.sell);
+      rec.buy=p.buy;rec.qty=p.qty;rec.sell=p.sell;rec.result=v<0?"Loss":"Profit";rec.amount=Math.abs(v);
+    }else{
+      var amount=num($("amount").value);
+      if(!isFinite(amount)||amount<=0){msg.textContent="Enter an amount greater than zero, such as 125.50. Choose Profit or Loss above for the sign.";$("amount").focus();return}
+      rec.result=radio("result");rec.amount=Math.round(amount*100)/100;
+    }
+    items.push(rec);save();
+    ["symbol","amount","buy","qty","sell"].forEach(function(id){$(id).value=""});
+    updateForm();view=date.slice(0,7);render();$("symbol").focus();
   }
 
   // Excel
@@ -326,21 +395,25 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
   function monthSheet(rows){
     var X=window.XLSX, ws={}, r=0;
     var put=function(c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell};
-    ["Date","Stock","Type","Result","Amount","Net"].forEach(function(h,i){put(i,{t:"s",v:h})});r++;
+    ["Date","Stock","Type","Quantity","Buy price","Sell price","Result","Amount","Net"].forEach(function(h,i){put(i,{t:"s",v:h})});r++;
     rows.forEach(function(x){
       var row=r+1;
-      put(0,{t:"n",v:serial(x.date),z:"yyyy-mm-dd"});put(1,{t:"s",v:x.symbol});put(2,{t:"s",v:x.kind});put(3,{t:"s",v:x.result});
-      put(4,{t:"n",v:x.amount,z:"#,##0.00"});
-      put(5,{t:"n",v:signed(x),f:'IF(D'+row+'="Loss",-E'+row+',E'+row+')',z:NUM});r++;
+      put(0,{t:"n",v:serial(x.date),z:"yyyy-mm-dd"});put(1,{t:"s",v:x.symbol});put(2,{t:"s",v:x.kind});
+      if(typeof x.qty==="number")put(3,{t:"n",v:x.qty});
+      if(typeof x.buy==="number")put(4,{t:"n",v:x.buy,z:"#,##0.00##"});
+      if(typeof x.sell==="number")put(5,{t:"n",v:x.sell,z:"#,##0.00##"});
+      put(6,{t:"s",v:x.result});
+      put(7,{t:"n",v:x.amount,z:"#,##0.00"});
+      put(8,{t:"n",v:signed(x),f:'IF(G'+row+'="Loss",-H'+row+',H'+row+')',z:NUM});r++;
     });
     var last=r;r++;
     var tp=cents(rows.filter(function(x){return x.result==="Profit"}),function(x){return x.amount});
     var tl=cents(rows.filter(function(x){return x.result==="Loss"}),function(x){return x.amount});
-    put(3,{t:"s",v:"Total profit"});put(5,{t:"n",v:tp,f:'SUMIF(D2:D'+last+',"Profit",E2:E'+last+')',z:"#,##0.00"});r++;
-    put(3,{t:"s",v:"Total loss"});put(5,{t:"n",v:tl,f:'SUMIF(D2:D'+last+',"Loss",E2:E'+last+')',z:"#,##0.00"});r++;
-    put(3,{t:"s",v:"Net"});put(5,{t:"n",v:net(rows),f:"SUM(F2:F"+last+")",z:NUM});
-    ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:r,c:5}});
-    ws["!cols"]=[{wch:12},{wch:14},{wch:9},{wch:12},{wch:13},{wch:13}];
+    put(6,{t:"s",v:"Total profit"});put(8,{t:"n",v:tp,f:'SUMIF(G2:G'+last+',"Profit",H2:H'+last+')',z:"#,##0.00"});r++;
+    put(6,{t:"s",v:"Total loss"});put(8,{t:"n",v:tl,f:'SUMIF(G2:G'+last+',"Loss",H2:H'+last+')',z:"#,##0.00"});r++;
+    put(6,{t:"s",v:"Net"});put(8,{t:"n",v:net(rows),f:"SUM(I2:I"+last+")",z:NUM});
+    ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:r,c:8}});
+    ws["!cols"]=[{wch:12},{wch:12},{wch:8},{wch:9},{wch:11},{wch:11},{wch:12},{wch:12},{wch:12}];
     return ws;
   }
   function saveWorkbook(wb,filename){
@@ -378,7 +451,7 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
       items.forEach(function(x){var k=x.date.slice(0,7);(groups[k]=groups[k]||[]).push(x)});
       var keys=Object.keys(groups).sort();
       var aoa=[["Month","Trades","Profitable","Total profit","Total loss","Net","Stocks net","Options net"]];
-      var line=function(label,g){return [label,g.length,g.filter(function(x){return x.result==="Profit"}).length,
+      var line=function(label,g){return [label,g.length,g.filter(isWin).length,
         cents(g.filter(function(x){return x.result==="Profit"}),function(x){return x.amount}),
         cents(g.filter(function(x){return x.result==="Loss"}),function(x){return x.amount}),
         net(g),net(g.filter(function(x){return x.kind==="Stock"})),net(g.filter(function(x){return x.kind==="Option"}))]};
@@ -399,14 +472,20 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
     var X=XLSX, wb=X.read(buf,{type:"array"}), found=[];
     wb.SheetNames.forEach(function(name){
       var rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true});
-      if(!rows.length||rows[0][0]!=="Date"||rows[0][1]!=="Stock"||rows[0][4]!=="Amount")return;
+      if(!rows.length)return;
+      var h=rows[0].map(function(v){return String(v==null?"":v).trim()}), col=function(n){return h.indexOf(n)};
+      var cD=col("Date"),cS=col("Stock"),cK=col("Type"),cR=col("Result"),cA=col("Amount"),cQ=col("Quantity"),cB=col("Buy price"),cL=col("Sell price");
+      if(cD<0||cS<0||cK<0||cR<0||cA<0)return;
       for(var i=1;i<rows.length;i++){
-        var d=rows[i][0],sym=rows[i][1],kind=rows[i][2],res=rows[i][3],amt=rows[i][4],date=null;
+        var d=rows[i][cD],sym=rows[i][cS],kind=rows[i][cK],res=rows[i][cR],amt=rows[i][cA],date=null;
+        var q=cQ>=0?rows[i][cQ]:null,b=cB>=0?rows[i][cB]:null,s=cL>=0?rows[i][cL]:null;
         if(typeof d==="number"){var t=new Date(Math.round((d-25569)*86400000));date=t.getUTCFullYear()+"-"+pad(t.getUTCMonth()+1)+"-"+pad(t.getUTCDate())}
         else if(typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d.trim()))date=d.trim();
         if(typeof amt==="string")amt=parseFloat(amt.replace(/[$,\s]/g,""));
         if(!date||typeof amt!=="number"||!isFinite(amt)||(res!=="Profit"&&res!=="Loss")||(kind!=="Stock"&&kind!=="Option"))continue;
-        found.push({date:date,symbol:String(sym==null?"":sym).trim().toUpperCase().slice(0,40),kind:kind,result:res,amount:Math.round(Math.abs(amt)*100)/100});
+        var rec={date:date,symbol:String(sym==null?"":sym).trim().toUpperCase().slice(0,40),kind:kind,result:res,amount:Math.round(Math.abs(amt)*100)/100};
+        if(typeof q==="number"&&typeof b==="number"&&typeof s==="number"){rec.qty=q;rec.buy=b;rec.sell=s}
+        found.push(rec);
       }
     });
     return found;
@@ -433,6 +512,9 @@ legend{padding:0;margin-bottom:5px;font-size:13px;color:var(--muted);font-weight
 
   $("date").value=todayStr();
   $("addForm").addEventListener("submit",onSubmit);
+  $("addForm").addEventListener("input",updateForm);
+  $("addForm").addEventListener("change",updateForm);
+  updateForm();
   $("prev").addEventListener("click",function(){shift(-1)});
   $("next").addEventListener("click",function(){shift(1)});
   $("exportBtn").addEventListener("click",onExport);

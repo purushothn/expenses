@@ -1,5 +1,5 @@
 // Keeps the app working with no internet. Raise the version number when you replace any file.
-var CACHE = "trades-v1";
+var CACHE = "trades-v2";
 var FILES = ["./", "index.html", "xlsx.full.min.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
