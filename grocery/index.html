@@ -99,8 +99,10 @@ select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),
 .p-ok{background:var(--ok-soft);color:var(--ok)} .p-low{background:var(--low-soft);color:var(--low)}
 .p-out{background:var(--out-soft);color:var(--out)} .p-none{background:var(--none-soft);color:var(--none)}
 .step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
-.step button{font:inherit;font-size:20px;width:40px;height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer}
-.step output{min-width:34px;text-align:center;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:14px}
+.step > button:not(.qtybtn){font:inherit;font-size:20px;width:40px;height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.step .qtybtn{font:inherit;width:auto;min-width:44px;max-width:96px;height:40px;padding:0 4px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);
+  background:transparent;color:var(--ink);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step .qtybtn.unset{font-family:var(--body);font-weight:500;font-size:13px;color:var(--accent)}
 .edit{padding:4px 12px 14px;display:flex;flex-direction:column;gap:10px}
 .seg4{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg4 button{font:inherit;font-size:14px;min-height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer}
@@ -287,7 +289,7 @@ details[open] summary{margin-bottom:12px}
     var nb=el("button","name");nb.type="button";nb.setAttribute("aria-expanded",openId===x.id?"true":"false");
     nb.appendChild(el("b",null,x.name));
     var meta=el("span");meta.appendChild(el("span","pill p-"+k,x.status));
-    var extra=[];if(x.qty!=null)extra.push(fmtQty(x.qty)+(x.unit?" "+x.unit:""));
+    var extra=[];if(x.qty!=null)extra.push(fmtQty(x.qty)+(x.unit?" "+x.unit:""));else extra.push("Quantity not set");
     if(x.expiry){var ex=el("span",x.expiry<=todayStr()?"exp":null,"exp "+x.expiry);meta.appendChild(document.createTextNode(extra.join(" ")));if(extra.length)meta.appendChild(document.createTextNode(" · "));meta.appendChild(ex)}
     else if(extra.length)meta.appendChild(document.createTextNode(extra.join(" ")));
     nb.appendChild(meta);
@@ -298,8 +300,10 @@ details[open] summary{margin-bottom:12px}
       bb.addEventListener("click",function(){x.status=ST.ok;x.buy=false;if(x.qty===0)x.qty=null;touch(x);save();render()});
       line.appendChild(bb);
     }else{
-      var st=el("div","step"),minus=el("button",null,"−"),out=el("output",null,x.qty==null?"–":fmtQty(x.qty)),plus=el("button",null,"+");
-      minus.type=plus.type="button";
+      var st=el("div","step"),minus=el("button",null,"−"),out=el("button","qtybtn"+(x.qty==null?" unset":""),x.qty==null?"Set":fmtQty(x.qty)+(x.unit?" "+x.unit:"")),plus=el("button",null,"+");
+      minus.type=plus.type=out.type="button";
+      out.setAttribute("aria-label",(x.qty==null?"Set quantity of ":"Change quantity of ")+x.name);
+      out.addEventListener("click",function(){openId=x.id;disarm();render();var f=$("q_"+x.id);if(f){f.focus();f.select()}});
       minus.setAttribute("aria-label","Remove one "+x.name);plus.setAttribute("aria-label","Add one "+x.name);
       minus.addEventListener("click",function(){setQty(x,(x.qty==null?1:x.qty)-1);save();render()});
       plus.addEventListener("click",function(){setQty(x,(x.qty==null?0:x.qty)+1);save();render()});
