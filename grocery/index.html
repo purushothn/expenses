@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pantry">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f1efe9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151512" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Home Pantry</title>
+<style>
+/* Layout idea: a phone-width stock ledger. Status counts on top, Inventory/Shopping tabs, then items grouped by category with inline +/- controls. */
+:root{
+  --bg:#f1efe9;
+  --surface:#ffffff;
+  --ink:#1d1c18;
+  --muted:#686559;
+  --line:#dcd8cc;
+  --accent:#8a4b12;
+  --accent-ink:#ffffff;
+  --ok:#2c7a3f; --ok-soft:#dcefe0;
+  --low:#a86400; --low-soft:#fbeccf;
+  --out:#b8322a; --out-soft:#f8dcd9;
+  --none:#7c7a70; --none-soft:#ebe9e2;
+  --display:"Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#151512;--surface:#1f1f1b;--ink:#eeece5;--muted:#a3a094;--line:#34332d;
+    --accent:#f0a865;--accent-ink:#2a1606;
+    --ok:#6fd08a;--ok-soft:#1b3322;--low:#f2b65a;--low-soft:#3a2c12;--out:#ff8a80;--out-soft:#3d1f1d;--none:#a3a094;--none-soft:#2a2a25;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#151512;--surface:#1f1f1b;--ink:#eeece5;--muted:#a3a094;--line:#34332d;
+  --accent:#f0a865;--accent-ink:#2a1606;
+  --ok:#6fd08a;--ok-soft:#1b3322;--low:#f2b65a;--low-soft:#3a2c12;--out:#ff8a80;--out-soft:#3d1f1d;--none:#a3a094;--none-soft:#2a2a25;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+.app{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px;
+  padding:calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:700;font-size:22px;margin:0}
+h2{font-family:var(--display);font-weight:600;font-size:17px;margin:0}
+.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.status[data-state="warn"] .dot{background:var(--out)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.count{font:inherit;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 6px;text-align:left;cursor:pointer;color:var(--ink);min-width:0}
+.count b{display:block;font-family:var(--display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.count span{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count i{width:8px;height:8px;border-radius:50%;flex:none}
+.count[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.i-ok{background:var(--ok)} .i-low{background:var(--low)} .i-out{background:var(--out)} .i-none{background:var(--none)}
+
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.tab{font:inherit;font-size:15px;font-weight:500;border:0;background:transparent;color:var(--ink);min-height:44px;cursor:pointer}
+.tab + .tab{border-left:1px solid var(--line)}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.tab small{font-weight:500;opacity:.85}
+
+.tools{display:flex;gap:8px}
+input[type=search],input[type=text],input[type=date],select{
+  font:inherit;font-size:16px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;min-height:44px;width:100%;min-width:0;-webkit-appearance:none;appearance:none}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}
+.tools select{width:auto;max-width:44%}
+.btn{font:inherit;font-weight:600;font-size:16px;min-height:46px;border-radius:10px;border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer;padding:0 16px}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--line);font-weight:500;font-size:15px;min-height:44px}
+.btn.small{min-height:38px;font-size:14px;padding:0 12px}
+.msg{font-size:14px;color:var(--out);margin:0}
+.note{font-size:14px;color:var(--muted);margin:0}
+.msg:empty,.note:empty{display:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.group{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ghead{display:flex;justify-content:space-between;gap:10px;padding:9px 14px;font-size:13px;font-weight:600;color:var(--muted);background:var(--bg);border-bottom:1px solid var(--line)}
+.row{border-top:1px solid var(--line)}
+.ghead + .row{border-top:0}
+.line{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;min-height:54px}
+.name{flex:1;min-width:0;font:inherit;text-align:left;background:none;border:0;color:var(--ink);padding:6px 0;cursor:pointer}
+.name b{font-weight:500;display:block;overflow-wrap:anywhere}
+.name span{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.pill{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-low{background:var(--low-soft);color:var(--low)}
+.p-out{background:var(--out-soft);color:var(--out)} .p-none{background:var(--none-soft);color:var(--none)}
+.step{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}
+.step button{font:inherit;font-size:20px;width:40px;height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.step output{min-width:34px;text-align:center;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:14px}
+.edit{padding:4px 12px 14px;display:flex;flex-direction:column;gap:10px}
+.seg4{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg4 button{font:inherit;font-size:14px;min-height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg4 button + button{border-left:1px solid var(--line)}
+.seg4 button[aria-pressed="true"].s-ok{background:var(--ok);color:#fff;font-weight:600}
+.seg4 button[aria-pressed="true"].s-low{background:var(--low);color:#fff;font-weight:600}
+.seg4 button[aria-pressed="true"].s-out{background:var(--out);color:#fff;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);font-weight:500;min-width:0}
+.edit input,.edit select{background:var(--bg)}
+.erow{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.del{font:inherit;font-size:14px;min-height:38px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;padding:0 12px}
+.del[data-armed="true"]{background:var(--out);border-color:var(--out);color:#fff;font-weight:600}
+.buybtn{font:inherit;font-size:14px;font-weight:600;min-height:40px;border-radius:10px;border:1px solid var(--ok);background:transparent;color:var(--ok);cursor:pointer;padding:0 12px;flex:none}
+.exp{color:var(--out);font-weight:600}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:22px 16px;color:var(--muted);text-align:center;font-size:15px}
+#list{display:flex;flex-direction:column;gap:12px}
+form{display:flex;flex-direction:column;gap:10px}
+details summary{cursor:pointer;font-family:var(--display);font-weight:600;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";font-size:22px;color:var(--muted)}
+details[open] summary::after{content:"\2212"}
+details[open] summary{margin-bottom:12px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Home Pantry</h1>
+    <div class="status" id="status" role="status"><span class="dot"></span><span id="statusText">Saved on this phone</span></div>
+  </header>
+
+  <div class="counts" id="counts" role="group" aria-label="Filter by stock status"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabInv" aria-selected="true" type="button">Inventory</button>
+    <button class="tab" role="tab" id="tabShop" aria-selected="false" type="button">Shopping list <small id="shopCount"></small></button>
+  </div>
+
+  <details class="card" id="addBox">
+    <summary>Add a new item</summary>
+    <form id="addForm" novalidate>
+      <label for="nName">Item name
+        <input id="nName" type="text" autocomplete="off" maxlength="80" placeholder="Basmati rice">
+      </label>
+      <label for="nCat">Category
+        <select id="nCat"></select>
+      </label>
+      <label for="nCatNew" id="nCatNewWrap" hidden>New category name
+        <input id="nCatNew" type="text" autocomplete="off" maxlength="40">
+      </label>
+      <div class="grid2">
+        <label for="nQty">Quantity
+          <input id="nQty" type="text" inputmode="decimal" placeholder="0">
+        </label>
+        <label for="nUnit">Unit
+          <input id="nUnit" type="text" list="units" autocomplete="off" placeholder="kg, pack, bottle">
+        </label>
+      </div>
+      <p class="msg" id="addMsg" role="alert"></p>
+      <button class="btn" type="submit">Add item</button>
+    </form>
+  </details>
+
+  <div class="tools">
+    <label class="sr" for="search">Search items</label>
+    <input id="search" type="search" placeholder="Search items" autocomplete="off">
+    <label class="sr" for="catFilter">Category</label>
+    <select id="catFilter"></select>
+  </div>
+  <p class="note" id="shopHint" hidden>Items marked Low stock or Not available. Tap <b>Bought</b> when you restock one.</p>
+
+  <div id="list"></div>
+
+
+  <section class="card stack" aria-label="Excel and backup">
+    <h2>Excel and backup</h2>
+    <p class="note">Your inventory is stored only on this phone. Export it now and then and keep the file somewhere safe.</p>
+    <button class="btn ghost" id="exportBtn" type="button">Export inventory to Excel</button>
+    <button class="btn ghost" id="importBtn" type="button">Import or restore from Excel</button>
+    <input id="importFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <p class="note" id="ioMsg" role="status"></p>
+  </section>
+</div>
+<datalist id="units"><option value="kg"><option value="g"><option value="lb"><option value="oz"><option value="L"><option value="ml"><option value="pack"><option value="packet"><option value="bag"><option value="bottle"><option value="jar"><option value="can"><option value="box"><option value="pcs"><option value="dozen"><option value="bunch"></datalist>
+
+<script src="xlsx.full.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var KEY="home-pantry-v1";
+  var SEED=[{"c":"Beverages","n":"Sugar","s":"Not checked"},{"c":"Beverages","n":"Coffee","s":"Not checked"},{"c":"Beverages","n":"Honey","s":"Not checked"},{"c":"Beverages","n":"Tea","s":"Not checked"},{"c":"Breakfast","n":"Rava","s":"Not checked"},{"c":"Breakfast","n":"Vermicelli","s":"Not checked"},{"c":"Breakfast","n":"Maggi","s":"Not checked"},{"c":"Breakfast","n":"Oats","s":"Not checked"},{"c":"Breakfast","n":"Millets","s":"Not checked"},{"c":"Breakfast","n":"Peanuts","s":"Not checked"},{"c":"Breakfast","n":"Roasted gram","s":"Not checked"},{"c":"Breakfast","n":"Avocado","s":"Not checked"},{"c":"Breakfast","n":"Nutella","s":"Not checked"},{"c":"Breakfast","n":"Peanut butter","s":"Not checked"},{"c":"Breakfast","n":"Jam","s":"Not checked"},{"c":"Breakfast","n":"Poha","s":"Not checked"},{"c":"Breakfast","n":"Bread","s":"Not checked"},{"c":"Rice & grains","n":"Basmati rice","s":"Available"},{"c":"Rice & grains","n":"Seeraga samba rice","s":"Available"},{"c":"Rice & grains","n":"Ponni boiled rice","s":"Available"},{"c":"Rice & grains","n":"LGI rice","s":"Available","o":"Label as written in notebook"},{"c":"Rice & grains","n":"Idli rice","s":"Available"},{"c":"Rice & grains","n":"Raw rice","s":"Available"},{"c":"Rice & grains","n":"Quinoa","s":"Available"},{"c":"Rice & grains","n":"Rice","s":"Not checked"},{"c":"Flours","n":"Wheat flour","s":"Available"},{"c":"Flours","n":"Rice flour","s":"Available"},{"c":"Flours","n":"Besan flour","s":"Available"},{"c":"Flours","n":"Ragi flour","s":"Available"},{"c":"Flours","n":"Corn flour","s":"Available"},{"c":"Dal & pulses","n":"Toor dal","s":"Available"},{"c":"Dal & pulses","n":"Moong dal","s":"Available"},{"c":"Dal & pulses","n":"Urad dal","s":"Available"},{"c":"Dal & pulses","n":"Chana dal","s":"Available"},{"c":"Dal & pulses","n":"Yellow split dal","s":"Available"},{"c":"Dal & pulses","n":"Black chana","s":"Available"},{"c":"Dal & pulses","n":"Chickpeas","s":"Available"},{"c":"Dal & pulses","n":"Green peas","s":"Available"},{"c":"Dal & pulses","n":"Green moong dal","s":"Available"},{"c":"Dal & pulses","n":"Horse gram","s":"Available"},{"c":"Dal & pulses","n":"Masoor dal","s":"Not checked"},{"c":"Dal & pulses","n":"Rajma","s":"Not checked"},{"c":"Oils & fats","n":"Olive oil","s":"Available"},{"c":"Oils & fats","n":"Coconut oil","s":"Available"},{"c":"Oils & fats","n":"Peanut oil","s":"Available"},{"c":"Oils & fats","n":"Ghee","s":"Available"},{"c":"Oils & fats","n":"Sesame oil","s":"Available"},{"c":"Oils & fats","n":"Butter","s":"Available"},{"c":"Oils & fats","n":"Deepam oil","s":"Available","o":"Lamp oil; not for cooking"},{"c":"Oils & fats","n":"Cooking oil","s":"Not checked"},{"c":"Cooking essentials","n":"Salt","s":"Available"},{"c":"Cooking essentials","n":"Tamarind","s":"Available"},{"c":"Cooking essentials","n":"Dry red chilli","s":"Available"},{"c":"Cooking essentials","n":"Idli baking soda","s":"Available"},{"c":"Cooking essentials","n":"Asafoetida","s":"Available"},{"c":"Cooking essentials","n":"Coconut","s":"Not checked"},{"c":"Cooking essentials","n":"Baking powder","s":"Not checked"},{"c":"Seasoning","n":"Mustard seeds","s":"Available"},{"c":"Seasoning","n":"Mustard dal mix","s":"Available"},{"c":"Seasoning","n":"Cumin","s":"Available"},{"c":"Seasoning","n":"Coriander seeds","s":"Not checked"},{"c":"Seasoning","n":"Fenugreek","s":"Not checked"},{"c":"Seasoning","n":"Fennel seeds","s":"Not checked"},{"c":"Seasoning","n":"Pepper","s":"Not checked"},{"c":"Seasoning","n":"White sesame seeds","s":"Not checked"},{"c":"Seasoning","n":"Ajwain","s":"Not checked"},{"c":"Other pantry items","n":"Papad","s":"Not checked"},{"c":"Other pantry items","n":"Botti appalam","s":"Not checked"},{"c":"Other pantry items","n":"Pickle","s":"Not checked"},{"c":"Other pantry items","n":"Oregano","s":"Not checked"},{"c":"Other pantry items","n":"Chilli flakes","s":"Not checked"},{"c":"Other pantry items","n":"Ginger garlic paste","s":"Not checked"},{"c":"Other pantry items","n":"Pani poori","s":"Not checked"},{"c":"Biryani spices","n":"Cinnamon","s":"Not checked"},{"c":"Biryani spices","n":"Cloves","s":"Not checked"},{"c":"Biryani spices","n":"Cardamom","s":"Not checked"},{"c":"Biryani spices","n":"Bay leaf","s":"Not checked"},{"c":"Biryani spices","n":"Star anise","s":"Not checked"},{"c":"Biryani spices","n":"Poppy seeds","s":"Not checked"},{"c":"Masala powders","n":"Turmeric powder","s":"Not checked"},{"c":"Masala powders","n":"Chilli powder","s":"Not checked"},{"c":"Masala powders","n":"Coriander powder","s":"Not checked"},{"c":"Masala powders","n":"Kashmiri chilli powder","s":"Not checked"},{"c":"Masala powders","n":"Rasam powder","s":"Not checked"},{"c":"Masala powders","n":"Sambar powder","s":"Not checked","o":"Homemade"},{"c":"Masala powders","n":"Garam masala","s":"Not checked"},{"c":"Masala powders","n":"Cumin powder","s":"Not checked"},{"c":"Masala powders","n":"Pepper powder (India)","s":"Not checked"},{"c":"Masala powders","n":"Dry coconut","s":"Not checked"},{"c":"Masala powders","n":"Idli powder","s":"Not checked"},{"c":"Masala powders","n":"Peanut powder","s":"Not checked","o":"Extra handwritten word unclear"},{"c":"Masala powders","n":"Dal powder","s":"Not checked"},{"c":"Masala powders","n":"Curry leaves powder","s":"Not checked","o":"Listed under masala powders; verify form"},{"c":"Packaged masala","n":"Biryani masala","s":"Not checked"},{"c":"Packaged masala","n":"Fish curry masala","s":"Not checked"},{"c":"Packaged masala","n":"Fish fry masala","s":"Not checked"},{"c":"Packaged masala","n":"Chicken masala","s":"Not checked"},{"c":"Packaged masala","n":"Chicken 65 masala","s":"Not checked"},{"c":"Sweet ingredients","n":"Roasted vermicelli","s":"Not checked"},{"c":"Sweet ingredients","n":"Sabudana","s":"Not checked"},{"c":"Sweet ingredients","n":"Jaggery","s":"Not checked"},{"c":"Sweet ingredients","n":"Cardamom powder","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Cashews","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Almonds","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Walnuts","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Raisins","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Pistachios","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Dates","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Melon seeds","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Nuts","s":"Not checked"},{"c":"Nuts & dry fruits","n":"Dry fruits","s":"Not checked"},{"c":"Vegetables & herbs","n":"Avarai (broad beans)","s":"Not checked"},{"c":"Vegetables & herbs","n":"Okra","s":"Not checked"},{"c":"Vegetables & herbs","n":"Ridge gourd","s":"Not checked"},{"c":"Vegetables & herbs","n":"Brinjal","s":"Not checked"},{"c":"Vegetables & herbs","n":"Beetroot","s":"Not checked"},{"c":"Vegetables & herbs","n":"Bitter gourd","s":"Not checked"},{"c":"Vegetables & herbs","n":"Bottle gourd","s":"Not checked"},{"c":"Vegetables & herbs","n":"Ginger","s":"Not checked"},{"c":"Vegetables & herbs","n":"Green chilli","s":"Not checked"},{"c":"Vegetables & herbs","n":"Mint","s":"Not checked"},{"c":"Vegetables & herbs","n":"Curry leaves","s":"Not checked"},{"c":"Vegetables & herbs","n":"Coriander leaves","s":"Not checked"},{"c":"Vegetables & herbs","n":"Broccoli","s":"Not checked"},{"c":"Vegetables & herbs","n":"Mushroom","s":"Not checked"},{"c":"Vegetables & herbs","n":"Cauliflower","s":"Not checked"},{"c":"Vegetables & herbs","n":"Cabbage","s":"Not checked"},{"c":"Vegetables & herbs","n":"Beans","s":"Not checked"},{"c":"Vegetables & herbs","n":"Carrot","s":"Not checked"},{"c":"Vegetables & herbs","n":"Potato","s":"Not checked"},{"c":"Vegetables & herbs","n":"Sweet potato","s":"Not checked"},{"c":"Vegetables & herbs","n":"Raw banana","s":"Not checked","o":"Tamil entry interpreted as raw banana; verify"},{"c":"Vegetables & herbs","n":"Garlic","s":"Not checked"},{"c":"Vegetables & herbs","n":"Spinach","s":"Not checked"},{"c":"Vegetables & herbs","n":"Salad greens","s":"Not checked"},{"c":"Vegetables & herbs","n":"Corn","s":"Not checked"},{"c":"Vegetables & herbs","n":"Onion","s":"Not checked"},{"c":"Vegetables & herbs","n":"Tomato","s":"Not checked"},{"c":"Vegetables & herbs","n":"Cucumber","s":"Not checked"},{"c":"Vegetables & herbs","n":"Brussels sprouts","s":"Not checked"},{"c":"Fruits","n":"Orange","s":"Not checked"},{"c":"Fruits","n":"Guava","s":"Not checked"},{"c":"Fruits","n":"Amla","s":"Not checked"},{"c":"Fruits","n":"Banana","s":"Not checked"},{"c":"Fruits","n":"Papaya","s":"Not checked"},{"c":"Fruits","n":"Strawberry","s":"Not checked"},{"c":"Fruits","n":"Apple","s":"Not checked"},{"c":"Fruits","n":"Grapes","s":"Not checked"},{"c":"Fruits","n":"Pineapple","s":"Not checked"},{"c":"Fruits","n":"Muskmelon","s":"Not checked"},{"c":"Fruits","n":"Watermelon","s":"Not checked"},{"c":"Fruits","n":"Pomegranate","s":"Not checked"},{"c":"Fruits","n":"Mango","s":"Not checked"},{"c":"Fruits","n":"Lemon","s":"Not checked"},{"c":"Dairy & eggs","n":"Milk","s":"Not checked"},{"c":"Dairy & eggs","n":"Curd","s":"Not checked"},{"c":"Dairy & eggs","n":"Eggs","s":"Not checked"},{"c":"Dairy & eggs","n":"Paneer","s":"Not checked"},{"c":"Dairy & eggs","n":"Cheese","s":"Not checked"},{"c":"Meat & seafood","n":"Fish","s":"Not checked"},{"c":"Meat & seafood","n":"Chicken","s":"Not checked"},{"c":"Meat & seafood","n":"Shrimp","s":"Not checked"},{"c":"Meat & seafood","n":"Goat meat","s":"Not checked"},{"c":"Freezer","n":"Frozen vegetables","s":"Not checked"},{"c":"Freezer","n":"Frozen peas","s":"Not checked"},{"c":"Freezer","n":"Frozen fruit","s":"Not checked"},{"c":"Snacks","n":"Biscuits","s":"Not checked"}];
+  var ST={ok:"Available",low:"Low stock",out:"Not available",none:"Not checked"};
+  var STKEY={"Available":"ok","Low stock":"low","Not available":"out","Not checked":"none"};
+  var $=function(id){return document.getElementById(id)};
+  function pad(n){return n<10?"0"+n:""+n}
+  function todayStr(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+  function uid(){return "i"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+  function num(v){v=String(v==null?"":v).replace(/[,\s]/g,"");return /^\d*\.?\d+$|^\d+\.$/.test(v)?parseFloat(v):NaN}
+  function fmtQty(q){return q==null?"":String(Math.round(q*100)/100)}
+  function norm(s){return String(s||"").trim().toLowerCase()}
+
+  var items=[], tab="inv", statusFilter=null, openId=null, armedId=null, armTimer=null;
+
+  function save(){
+    try{localStorage.setItem(KEY,JSON.stringify({v:1,items:items}));$("status").dataset.state="ok";$("statusText").textContent="Saved on this phone"}
+    catch(e){$("status").dataset.state="warn";$("statusText").textContent="Could not save. Phone storage may be full."}
+  }
+  function load(){
+    try{
+      var raw=localStorage.getItem(KEY);
+      if(raw){var d=JSON.parse(raw);items=Array.isArray(d.items)?d.items.filter(function(x){return x&&x.name&&STKEY[x.status]}):[];return}
+    }catch(e){}
+    items=SEED.map(function(s,i){return {id:"s"+i,category:s.c,name:s.n,status:s.s||ST.none,qty:null,unit:"",expiry:"",notes:s.o||"",buy:false,order:i}});
+    save();
+  }
+  function isShop(x){return x.status===ST.low||x.status===ST.out||x.buy}
+  function categories(){var seen={},out=[];items.slice().sort(byOrder).forEach(function(x){if(!seen[x.category]){seen[x.category]=1;out.push(x.category)}});return out}
+  function byOrder(a,b){return (a.order||0)-(b.order||0)}
+  function touch(x){x.updated=todayStr()}
+
+  function setQty(x,q){
+    x.qty=q<0?0:Math.round(q*100)/100;
+    if(x.qty===0)x.status=ST.out;
+    else if(x.status===ST.out||x.status===ST.none)x.status=ST.ok;
+    touch(x);
+  }
+
+  function renderCounts(){
+    var c={ok:0,low:0,out:0,none:0};items.forEach(function(x){c[STKEY[x.status]]++});
+    var box=$("counts");box.textContent="";
+    [["ok","Available"],["low","Low"],["out","Not avail."],["none","Not checked"]].forEach(function(p){
+      var b=el("button","count");b.type="button";b.setAttribute("aria-pressed",statusFilter===p[0]?"true":"false");
+      b.setAttribute("aria-label",ST[p[0]]+": "+c[p[0]]+" items. Tap to filter.");
+      b.appendChild(el("b",null,String(c[p[0]])));
+      var s=el("span");s.appendChild(el("i","i-"+p[0]));s.appendChild(document.createTextNode(p[1]));b.appendChild(s);
+      b.addEventListener("click",function(){statusFilter=statusFilter===p[0]?null:p[0];if(statusFilter)setTab("inv",true);render()});
+      box.appendChild(b);
+    });
+    var n=items.filter(isShop).length;$("shopCount").textContent=n?"("+n+")":"";
+  }
+
+  function fillCatSelects(){
+    var cats=categories(), f=$("catFilter"), cur=f.value;
+    f.textContent="";var o=el("option",null,"All categories");o.value="";f.appendChild(o);
+    cats.forEach(function(c){var op=el("option",null,c);op.value=c;f.appendChild(op)});
+    f.value=cats.indexOf(cur)>=0?cur:"";
+    var n=$("nCat"), ncur=n.value;n.textContent="";
+    cats.forEach(function(c){var op=el("option",null,c);op.value=c;n.appendChild(op)});
+    var nw=el("option",null,"New category…");nw.value="__new";n.appendChild(nw);
+    if(ncur&&(cats.indexOf(ncur)>=0||ncur==="__new"))n.value=ncur;
+  }
+
+  function render(){
+    renderCounts();fillCatSelects();
+    $("shopHint").hidden=tab!=="shop";
+    var q=norm($("search").value), cat=$("catFilter").value, list=$("list");list.textContent="";
+    var shown=items.filter(function(x){
+      if(tab==="shop"&&!isShop(x))return false;
+      if(statusFilter&&STKEY[x.status]!==statusFilter)return false;
+      if(cat&&x.category!==cat)return false;
+      if(q&&norm(x.name).indexOf(q)<0&&norm(x.notes).indexOf(q)<0)return false;
+      return true;
+    });
+    if(!shown.length){
+      list.appendChild(el("div","empty",tab==="shop"&&!q&&!cat&&!statusFilter?"Nothing to buy. Items you mark Low stock or Not available will show up here.":
+        q?"No items match “"+$("search").value.trim()+"”. You can add it as a new item below.":"No items match these filters."));
+      return;
+    }
+    var groups={},order=[];
+    shown.sort(byOrder).forEach(function(x){if(!groups[x.category]){groups[x.category]=[];order.push(x.category)}groups[x.category].push(x)});
+    order.forEach(function(c){
+      var g=el("div","group"),h=el("div","ghead");h.appendChild(el("span",null,c));h.appendChild(el("span",null,String(groups[c].length)));g.appendChild(h);
+      groups[c].forEach(function(x){g.appendChild(rowFor(x))});
+      list.appendChild(g);
+    });
+  }
+
+  function rowFor(x){
+    var row=el("div","row"),line=el("div","line"),k=STKEY[x.status];
+    var nb=el("button","name");nb.type="button";nb.setAttribute("aria-expanded",openId===x.id?"true":"false");
+    nb.appendChild(el("b",null,x.name));
+    var meta=el("span");meta.appendChild(el("span","pill p-"+k,x.status));
+    var extra=[];if(x.qty!=null)extra.push(fmtQty(x.qty)+(x.unit?" "+x.unit:""));
+    if(x.expiry){var ex=el("span",x.expiry<=todayStr()?"exp":null,"exp "+x.expiry);meta.appendChild(document.createTextNode(extra.join(" ")));if(extra.length)meta.appendChild(document.createTextNode(" · "));meta.appendChild(ex)}
+    else if(extra.length)meta.appendChild(document.createTextNode(extra.join(" ")));
+    nb.appendChild(meta);
+    nb.addEventListener("click",function(){openId=openId===x.id?null:x.id;disarm();render()});
+    line.appendChild(nb);
+    if(tab==="shop"){
+      var bb=el("button","buybtn","Bought");bb.type="button";bb.setAttribute("aria-label","Bought "+x.name);
+      bb.addEventListener("click",function(){x.status=ST.ok;x.buy=false;if(x.qty===0)x.qty=null;touch(x);save();render()});
+      line.appendChild(bb);
+    }else{
+      var st=el("div","step"),minus=el("button",null,"−"),out=el("output",null,x.qty==null?"–":fmtQty(x.qty)),plus=el("button",null,"+");
+      minus.type=plus.type="button";
+      minus.setAttribute("aria-label","Remove one "+x.name);plus.setAttribute("aria-label","Add one "+x.name);
+      minus.addEventListener("click",function(){setQty(x,(x.qty==null?1:x.qty)-1);save();render()});
+      plus.addEventListener("click",function(){setQty(x,(x.qty==null?0:x.qty)+1);save();render()});
+      st.appendChild(minus);st.appendChild(out);st.appendChild(plus);line.appendChild(st);
+    }
+    row.appendChild(line);
+    if(openId===x.id)row.appendChild(editorFor(x));
+    return row;
+  }
+
+  function editorFor(x){
+    var ed=el("div","edit"),seg=el("div","seg4");seg.setAttribute("role","group");seg.setAttribute("aria-label","Stock status of "+x.name);
+    [["ok","Available"],["low","Low stock"],["out","Not available"]].forEach(function(p){
+      var b=el("button","s-"+p[0],p[1]);b.type="button";b.setAttribute("aria-pressed",x.status===ST[p[0]]?"true":"false");
+      b.addEventListener("click",function(){x.status=ST[p[0]];if(p[0]==="out")x.qty=x.qty==null?null:0;touch(x);save();render()});
+      seg.appendChild(b);
+    });
+    ed.appendChild(seg);
+    var g=el("div","grid2");
+    var ql=el("label",null,"Quantity"),qi=el("input");qi.type="text";qi.inputMode="decimal";qi.id="q_"+x.id;ql.htmlFor=qi.id;qi.value=x.qty==null?"":fmtQty(x.qty);qi.placeholder="0";
+    qi.addEventListener("change",function(){var v=qi.value.trim();if(v===""){x.qty=null;touch(x)}else{var n=num(v);if(isFinite(n))setQty(x,n);}save();render()});
+    ql.appendChild(qi);g.appendChild(ql);
+    var ul=el("label",null,"Unit"),ui=el("input");ui.type="text";ui.id="u_"+x.id;ul.htmlFor=ui.id;ui.setAttribute("list","units");ui.maxLength=20;ui.value=x.unit||"";ui.placeholder="kg, pack";
+    ui.addEventListener("change",function(){x.unit=ui.value.trim();touch(x);save();render()});
+    ul.appendChild(ui);g.appendChild(ul);
+    var el2=el("label",null,"Expiry date"),ei=el("input");ei.type="date";ei.id="e_"+x.id;el2.htmlFor=ei.id;ei.value=x.expiry||"";
+    ei.addEventListener("change",function(){x.expiry=ei.value;touch(x);save();render()});
+    el2.appendChild(ei);g.appendChild(el2);
+    var cl=el("label",null,"Category"),cs=el("select");cs.id="c_"+x.id;cl.htmlFor=cs.id;
+    categories().forEach(function(c){var o=el("option",null,c);o.value=c;cs.appendChild(o)});cs.value=x.category;
+    cs.addEventListener("change",function(){x.category=cs.value;touch(x);save();render()});
+    cl.appendChild(cs);g.appendChild(cl);
+    ed.appendChild(g);
+    var nl=el("label",null,"Notes"),ni=el("input");ni.type="text";ni.id="n_"+x.id;nl.htmlFor=ni.id;ni.maxLength=120;ni.value=x.notes||"";
+    ni.addEventListener("change",function(){x.notes=ni.value.trim();save();render()});
+    nl.appendChild(ni);ed.appendChild(nl);
+    var er=el("div","erow");
+    var sb=el("button","btn ghost small",x.buy?"Remove from shopping list":"Add to shopping list");sb.type="button";
+    sb.addEventListener("click",function(){x.buy=!x.buy;save();render()});er.appendChild(sb);
+    var armed=armedId===x.id,del=el("button","del",armed?"Confirm delete":"Delete item");del.type="button";del.dataset.armed=armed?"true":"false";
+    del.addEventListener("click",function(){
+      if(armedId!==x.id){disarm();armedId=x.id;armTimer=setTimeout(function(){disarm();render()},4000);render();return}
+      disarm();items=items.filter(function(y){return y.id!==x.id});openId=null;save();render();
+    });
+    er.appendChild(del);ed.appendChild(er);
+    if(x.updated)ed.appendChild(el("p","note","Last updated "+x.updated));
+    return ed;
+  }
+  function disarm(){armedId=null;if(armTimer){clearTimeout(armTimer);armTimer=null}}
+
+  function setTab(t,quiet){tab=t;$("tabInv").setAttribute("aria-selected",t==="inv"?"true":"false");$("tabShop").setAttribute("aria-selected",t==="shop"?"true":"false");if(t==="shop")statusFilter=null;openId=null;if(!quiet)render()}
+
+  function onAdd(ev){
+    ev.preventDefault();var m=$("addMsg");m.textContent="";
+    var name=$("nName").value.trim(), cat=$("nCat").value==="__new"?$("nCatNew").value.trim():$("nCat").value;
+    if(!name){m.textContent="Enter the item name.";$("nName").focus();return}
+    if(!cat){m.textContent="Enter a name for the new category.";$("nCatNew").focus();return}
+    var dup=items.filter(function(x){return norm(x.name)===norm(name)})[0];
+    if(dup){m.textContent=dup.name+" is already in "+dup.category+". Search for it above to update its stock.";return}
+    var qv=$("nQty").value.trim(), q=qv===""?null:num(qv);
+    if(qv!==""&&!isFinite(q)){m.textContent="Enter the quantity as a number, such as 2 or 1.5.";$("nQty").focus();return}
+    var maxOrder=0;items.forEach(function(x){if(x.category===cat&&(x.order||0)>maxOrder)maxOrder=x.order||0});
+    if(!items.some(function(x){return x.category===cat}))items.forEach(function(x){if((x.order||0)>maxOrder)maxOrder=x.order||0});
+    var it={id:uid(),category:cat,name:name,status:q==null?ST.ok:(q>0?ST.ok:ST.out),qty:q,unit:$("nUnit").value.trim(),expiry:"",notes:"",buy:false,order:maxOrder+0.001};
+    touch(it);items.push(it);renumber();save();
+    $("nName").value="";$("nQty").value="";$("nUnit").value="";$("nCatNew").value="";$("nCatNewWrap").hidden=true;
+    $("catFilter").value="";$("search").value=name;statusFilter=null;setTab("inv",true);openId=it.id;render();
+  }
+  function renumber(){items.sort(byOrder).forEach(function(x,i){x.order=i})}
+
+  // Excel
+  var HEAD=["Category","Item","Stock status","Quantity","Unit","Expiry date","Buy?","Notes"];
+  function serial(d){return Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/86400000+25569}
+  function sheetFor(list){
+    var X=XLSX,ws={},r=0,put=function(c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell};
+    HEAD.forEach(function(h,i){put(i,{t:"s",v:h})});r++;
+    list.forEach(function(x){
+      put(0,{t:"s",v:x.category});put(1,{t:"s",v:x.name});put(2,{t:"s",v:x.status});
+      if(x.qty!=null)put(3,{t:"n",v:x.qty});if(x.unit)put(4,{t:"s",v:x.unit});
+      if(x.expiry)put(5,{t:"n",v:serial(x.expiry),z:"yyyy-mm-dd"});
+      put(6,{t:"s",v:isShop(x)?"Yes":"No"});if(x.notes)put(7,{t:"s",v:x.notes});r++;
+    });
+    ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(r-1,0),c:7}});
+    ws["!cols"]=[{wch:20},{wch:24},{wch:14},{wch:9},{wch:9},{wch:12},{wch:6},{wch:30}];
+    ws["!autofilter"]={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(r-1,0),c:7}})};
+    return ws;
+  }
+  function saveWorkbook(wb,filename){
+    var buf=XLSX.write(wb,{bookType:"xlsx",type:"array"}),type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",m=$("ioMsg");
+    var fallback=function(){var url=URL.createObjectURL(new Blob([buf],{type:type})),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},60000)};
+    try{var file=new File([buf],filename,{type:type});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(function(e){if(e&&e.name==="AbortError")return;try{fallback()}catch(e2){m.textContent="Could not export the file. Try again in a moment."}});return}
+    }catch(e){}
+    try{fallback()}catch(e){m.textContent="Could not export the file. Try again in a moment."}
+  }
+  function onExport(){
+    var m=$("ioMsg");m.textContent="";
+    if(!window.XLSX){m.textContent="The Excel tools did not load. Close and reopen the app, then try again.";return}
+    try{
+      var wb=XLSX.utils.book_new(),all=items.slice().sort(byOrder);
+      XLSX.utils.book_append_sheet(wb,sheetFor(all),"Grocery stock");
+      XLSX.utils.book_append_sheet(wb,sheetFor(all.filter(isShop)),"Shopping list");
+      saveWorkbook(wb,"pantry-"+todayStr()+".xlsx");
+    }catch(e){m.textContent="Could not build the Excel file. Try again in a moment."}
+  }
+  function parseImport(buf){
+    var X=XLSX,wb=X.read(buf,{type:"array"}),name=wb.SheetNames.indexOf("Grocery stock")>=0?"Grocery stock":wb.SheetNames[0];
+    var rows=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true}),hi=-1;
+    for(var i=0;i<Math.min(rows.length,20);i++){var r=rows[i]||[];if(String(r[0]).trim()==="Category"&&String(r[1]).trim()==="Item"){hi=i;break}}
+    if(hi<0)return null;
+    var h=rows[hi].map(function(v){return String(v==null?"":v).trim()}),col=function(n){return h.indexOf(n)},out=[];
+    for(var j=hi+1;j<rows.length;j++){
+      var r2=rows[j]||[],nm=String(r2[col("Item")]==null?"":r2[col("Item")]).trim();if(!nm)continue;
+      var st=String(r2[col("Stock status")]||"").trim(),q=r2[col("Quantity")],ex=r2[col("Expiry date")],exs="";
+      if(typeof ex==="number"){var t=new Date(Math.round((ex-25569)*86400000));exs=t.getUTCFullYear()+"-"+pad(t.getUTCMonth()+1)+"-"+pad(t.getUTCDate())}
+      else if(typeof ex==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(ex.trim()))exs=ex.trim();
+      var qn=typeof q==="number"?q:num(q);
+      out.push({category:String(r2[col("Category")]||"Other").trim()||"Other",name:nm,status:STKEY[st]?st:ST.none,
+        qty:isFinite(qn)?qn:null,unit:col("Unit")>=0&&r2[col("Unit")]!=null?String(r2[col("Unit")]).trim():"",
+        expiry:exs,notes:col("Notes")>=0&&r2[col("Notes")]!=null?String(r2[col("Notes")]).trim():""});
+    }
+    return out;
+  }
+  function onImportFile(ev){
+    var f=ev.target.files&&ev.target.files[0],m=$("ioMsg");ev.target.value="";if(!f)return;m.textContent="";
+    if(!window.XLSX){m.textContent="The Excel tools did not load. Close and reopen the app, then try again.";return}
+    var rd=new FileReader();rd.onerror=function(){m.textContent="Could not read that file."};
+    rd.onload=function(){
+      try{
+        var rows=parseImport(rd.result);
+        if(!rows){m.textContent="Could not find the Category and Item columns in that file. Use a file exported from this app or your grocery checklist.";return}
+        var byName={},added=0,updated=0;items.forEach(function(x){byName[norm(x.name)]=x});
+        rows.forEach(function(r){
+          var x=byName[norm(r.name)];
+          if(x){x.category=r.category;x.status=r.status;x.qty=r.qty;x.unit=r.unit;x.expiry=r.expiry;x.notes=r.notes;updated++}
+          else{x={id:uid(),category:r.category,name:r.name,status:r.status,qty:r.qty,unit:r.unit,expiry:r.expiry,notes:r.notes,buy:false,order:items.length+added};items.push(x);byName[norm(r.name)]=x;added++}
+        });
+        renumber();save();render();
+        m.textContent="Updated "+updated+(updated===1?" item":" items")+(added?" and added "+added+" new":"")+" from the file.";
+      }catch(e){m.textContent="Could not read that file. Choose an Excel file exported from this app."}
+    };
+    rd.readAsArrayBuffer(f);
+  }
+
+  $("tabInv").addEventListener("click",function(){setTab("inv")});
+  $("tabShop").addEventListener("click",function(){setTab("shop")});
+  $("search").addEventListener("input",function(){openId=null;render()});
+  $("catFilter").addEventListener("change",function(){openId=null;render()});
+  $("nCat").addEventListener("change",function(){$("nCatNewWrap").hidden=$("nCat").value!=="__new"});
+  $("addForm").addEventListener("submit",onAdd);
+  $("exportBtn").addEventListener("click",onExport);
+  $("importBtn").addEventListener("click",function(){$("ioMsg").textContent="";$("importFile").click()});
+  $("importFile").addEventListener("change",onImportFile);
+  load();render();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(function(){})}catch(e){}
+  if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(function(){});
+})();
+</script>
+</body>
+</html>
